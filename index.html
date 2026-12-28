@@ -1024,7 +1024,72 @@
     const amountUsdt=amtEl?Number(amtEl.value)||0:0;
     window.syncCustomerToInvest({phone,amountUsdt,txHash:txEl?txEl.value:"",status:amountUsdt>0?"pending":"registered"}).catch(()=>{});
   },true);
-})();
+  function getActivePhone() {
+    const badge = document.body.innerText.match(/Signed in:\s*(\d{6,15})/i);
+    const raw =
+      badge?.[1] ||
+      localStorage.getItem("navix_active_phone") ||
+      localStorage.getItem("navix_phone") ||
+      "";
+    return cleanPhone(raw);
+  }
+
+  function paintBalance(row) {
+    if (!row) return;
+    const balNum = Number(row.site_balance ?? 0);
+    const addedNum = Number(row.added_fund ?? 0);
+    const planNum = Number(row.active_plan_amount ?? 0);
+
+    const bal = balNum.toFixed(2);
+    const added = addedNum.toFixed(2);
+    const daily = (balNum * 0.01).toFixed(2);
+    const minW = (balNum * 0.10).toFixed(2);
+
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    let node;
+    while ((node = walker.nextNode())) {
+      const t = node.nodeValue.trim();
+      if (/^\d+\.\d{2}\s*USDT$/i.test(t)) node.nodeValue = `${bal} USDT`;
+      else if (/^\d+\.\d{2}\s*\/\s*day$/i.test(t)) node.nodeValue = `${daily} / day`;
+      else if (/^\d+\.\d{2}\s*\(10%\)$/i.test(t)) node.nodeValue = `${minW} (10%)`;
+    }
+
+    document.querySelectorAll("*").forEach((el) => {
+      if (el.children.length === 0 && /Active Plan:/i.test(el.textContent)) {
+        el.textContent = planNum > 0
+          ? `Active Plan: ${planNum} USDT (Synced)`
+          : "Active Plan: None (Fund added & plan activated upon approval)";
+      }
+      if (el.children.length === 0 && el.previousElementSibling?.textContent?.trim() === "Added Fund") {
+        el.textContent = `${added} USDT`;
+      }
+    });
+  }
+
+  async function pullActiveAccount() {
+    const phone = getActivePhone();
+    if (!phone) return;
+    const row = await window.loadRemoteInvestAccount(phone);
+    if (row) paintBalance(row);
+  }
+
+  pullActiveAccount();
+  setInterval(pullActiveAccount, 5000);
+
+  investSb
+    .channel("invest-accounts-all-live")
+    .on(
+      "postgres_changes",
+      { event: "*", schema: "public", table: "invest_accounts" },
+      (payload) => {
+        const activePhone = getActivePhone();
+        const rowPhone = cleanPhone(payload.new?.phone || "");
+        if (activePhone && rowPhone === activePhone) {
+          paintBalance(payload.new);
+        }
+      }
+    )
+    .subscribe();
 </script>
 </body>
 </html>
