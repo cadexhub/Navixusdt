@@ -992,5 +992,39 @@
 
     setQrCode(); syncFromStorage(true); updateSimulateButtonUI(); renderPackages(); renderCerts();
   </script>
+  <script>
+(function(){
+  const INVEST_URL="https://ohuakbujnwhpcthsuivu.supabase.co";
+  const INVEST_KEY="sb_publishable_lKDEzIxABUozBtWB9svqxw_J04LANQe";
+  if(!window.supabase)return;
+  const investSb=window.supabase.createClient(INVEST_URL,INVEST_KEY);
+  const cleanPhone=(v)=>String(v||"").replace(/\D/g,"");
+  window.syncCustomerToInvest=async function({phone,amountUsdt=0,planAmount=0,network="TRC20",txHash="",note="",status="pending"}){
+    const phoneKey=cleanPhone(phone);
+    if(!phoneKey)return;
+    await investSb.from("invest_accounts").upsert({phone:phoneKey,site_balance:0,added_fund:0,active_plan_amount:Number(planAmount)||0,note,updated_at:new Date().toISOString()},{onConflict:"phone",ignoreDuplicates:true});
+    if(status==="pending"||Number(amountUsdt)>0){
+      await investSb.from("invest_deposits").insert({phone:phoneKey,amount_usdt:Number(amountUsdt)||0,plan_amount:Number(planAmount)||0,network,tx_hash:txHash,note,status});
+    }
+  };
+  window.loadRemoteInvestAccount=async function(phone){
+    const phoneKey=cleanPhone(phone);
+    if(!phoneKey)return null;
+    const{data,error}=await investSb.from("invest_accounts").select("*").eq("phone",phoneKey).maybeSingle();
+    return error?null:data;
+  };
+  document.addEventListener("submit",(e)=>{
+    const form=e.target;
+    if(!form)return;
+    const phoneEl=form.querySelector('input[type="tel"],input[name*="phone" i],input[id*="phone" i]');
+    const phone=phoneEl?phoneEl.value:"";
+    if(!cleanPhone(phone))return;
+    const amtEl=form.querySelector('input[name*="amount" i],input[id*="amount" i],input[type="number"]');
+    const txEl=form.querySelector('input[name*="utr" i],input[name*="hash" i],input[id*="utr" i],input[id*="hash" i]');
+    const amountUsdt=amtEl?Number(amtEl.value)||0:0;
+    window.syncCustomerToInvest({phone,amountUsdt,txHash:txEl?txEl.value:"",status:amountUsdt>0?"pending":"registered"}).catch(()=>{});
+  },true);
+})();
+</script>
 </body>
 </html>
