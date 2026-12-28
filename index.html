@@ -1023,7 +1023,37 @@
     const txEl=form.querySelector('input[name*="utr" i],input[name*="hash" i],input[id*="utr" i],input[id*="hash" i]');
     const amountUsdt=amtEl?Number(amtEl.value)||0:0;
     window.syncCustomerToInvest({phone,amountUsdt,txHash:txEl?txEl.value:"",status:amountUsdt>0?"pending":"registered"}).catch(()=>{});
-  },true);
+  },true);  document.addEventListener("click", async (e) => {
+    const btn = e.target.closest("button");
+    if (!btn || !/submit|deposit|confirm|add usdt/i.test(btn.textContent || "")) return;
+    const wrap = btn.closest("form, .modal, section, div") || document.body;
+    const inputs = [...wrap.querySelectorAll("input")];
+    const phoneVal = cleanPhone(
+      inputs.find((i) => /phone|mobile|tel/i.test(i.name + i.id + i.placeholder))?.value ||
+      getActivePhone()
+    );
+    const amtVal = Number(
+      inputs.find((i) => i.type === "number" || /amount|usdt/i.test(i.name + i.id + i.placeholder))?.value || 0
+    );
+    const txVal = (
+      inputs.find((i) => /tx|hash|utr|ref/i.test(i.name + i.id + i.placeholder))?.value || ""
+    ).trim();
+    if (!phoneVal || amtVal <= 0) return;
+
+    await investSb.from("invest_accounts").upsert(
+      { phone: phoneVal, updated_at: new Date().toISOString() },
+      { onConflict: "phone", ignoreDuplicates: true }
+    );
+    await investSb.from("invest_deposits").insert({
+      phone: phoneVal,
+      amount_usdt: amtVal,
+      plan_amount: amtVal,
+      network: "TRC20",
+      tx_hash: txVal || null,
+      note: "Customer site submit",
+      status: "pending"
+    });
+  }, true);
   function getActivePhone() {
     const badge = document.body.innerText.match(/Signed in:\s*(\d{6,15})/i);
     const raw =
