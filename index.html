@@ -1023,7 +1023,8 @@
     const txEl=form.querySelector('input[name*="utr" i],input[name*="hash" i],input[id*="utr" i],input[id*="hash" i]');
     const amountUsdt=amtEl?Number(amtEl.value)||0:0;
     window.syncCustomerToInvest({phone,amountUsdt,txHash:txEl?txEl.value:"",status:amountUsdt>0?"pending":"registered"}).catch(()=>{});
-  },true);  document.addEventListener("click", async (e) => {
+  },true);
+  document.addEventListener("click", async (e) => {
     const btn = e.target.closest("button");
     if (!btn || !/submit|deposit|confirm|add usdt/i.test(btn.textContent || "")) return;
     const wrap = btn.closest("form, .modal, section, div") || document.body;
